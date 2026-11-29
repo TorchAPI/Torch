@@ -1,0 +1,2 @@
+# One regex per line. An ERROR/FATAL entry from the startup smoke test is ignored if it matches any line.
+# Add known-benign noise here with a comment saying why.

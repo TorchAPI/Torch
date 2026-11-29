@@ -15,3 +15,4 @@ using System.Runtime.InteropServices;
 #else
 [assembly: AssemblyConfiguration("Release")]
 #endif
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Torch.Tests")]
