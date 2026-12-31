@@ -3,7 +3,7 @@ $branchName = $ENV:BRANCH_NAME
 
 # Writing build salt and branch name
 
-$gitSimpleVersion = git describe --tags --abbrev=0 2>$null
+$gitSimpleVersion = git describe --tags --abbrev=0 --exclude "build-*" 2>$null
 if (!$gitSimpleVersion) {
     $gitSimpleVersion = "0.0.1" # Default version
 }

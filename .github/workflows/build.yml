@@ -19,6 +19,9 @@ env:
 jobs:
   build:
     runs-on: windows-2025
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,28 +137,24 @@ jobs:
           path: pr-gate/
           if-no-files-found: warn
 
-      - name: Publish to build.torchapi.com
-        if: github.event_name != 'pull_request' && contains(fromJSON('["master","staging","publicbeta"]'), github.ref_name)
-        shell: bash
+  # build.torchapi.com checks for these releases every 5 minutes and publishes new ones.
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && contains(fromJSON('["master","staging","publicbeta"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: torch-server
+
+      - name: Release for build.torchapi.com
         env:
-          BRANCH: ${{ github.ref_name }}
-          NUMBER: ${{ steps.version.outputs.number }}
-          VERSION: ${{ steps.version.outputs.version }}
-          KEY: ${{ secrets.TORCH_PUBLISH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.TORCH_PUBLISH_KNOWN_HOSTS }}
-          HOST: ${{ secrets.TORCH_PUBLISH_HOST || vars.TORCH_PUBLISH_HOST }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.ref_name }}-${{ needs.build.outputs.number }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          missing=
-          [ -n "$KEY" ] || missing="$missing TORCH_PUBLISH_KEY"
-          [ -n "$KNOWN_HOSTS" ] || missing="$missing TORCH_PUBLISH_KNOWN_HOSTS"
-          [ -n "$HOST" ] || missing="$missing TORCH_PUBLISH_HOST"
-          [ -z "$missing" ] || { echo "::error::Empty repository secrets:$missing"; exit 1; }
-          dir="$RUNNER_TEMP/publish-ssh"
-          mkdir -p "$dir"
-          trap 'rm -rf "$dir"' EXIT
-          printf '%s\n' "$KEY" > "$dir/key"
-          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
-          ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-            -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=yes \
-            "torchbuild@$HOST" publish "$BRANCH" "$NUMBER" "$VERSION" \
-            < bin/torch-server.zip
+          gh release create "$TAG" torch-server.zip --target "$GITHUB_SHA" --title "$VERSION" \
+            --notes "Automatic build of $GITHUB_REF_NAME." --prerelease --latest=false
